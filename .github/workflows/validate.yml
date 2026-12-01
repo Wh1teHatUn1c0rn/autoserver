@@ -1,0 +1,51 @@
+name: validate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: Format
+        run: terraform fmt -check -recursive
+      - name: Init without a backend
+        run: terraform init -backend=false
+      - name: Validate
+        run: terraform validate
+      # Report only: the web tier is public by design (HTTP from anywhere, open egress),
+      # which the scanner flags. Review the report rather than failing the build on it.
+      - name: Security scan (tfsec rules via Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: terraform
+          severity: CRITICAL,HIGH,MEDIUM
+          exit-code: "0"
+
+  ansible:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ansible
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Ansible
+        run: pip install ansible-core ansible-lint
+      - name: Install collections
+        run: ansible-galaxy collection install -r requirements.yml
+      - name: Syntax check
+        run: |
+          ansible-playbook -i inventory.example.yml --syntax-check setup.yml
+          ansible-playbook -i inventory.example.yml --syntax-check test.yml
+      - name: Lint
+        run: ansible-lint setup.yml test.yml

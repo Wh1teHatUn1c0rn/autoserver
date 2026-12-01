@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars and fill in. terraform.tfvars is git-ignored.
+region          = "eu-central-1"
+aws_profile     = "myprofile"
+admin_cidr      = "203.0.113.10/32" # your public IP, /32
+public_key_path = "~/.ssh/id_ed25519.pub"
+
+# Set to false if the account already has these in the region (only one of each is allowed)
+enable_guardduty  = true
+enable_aws_config = true

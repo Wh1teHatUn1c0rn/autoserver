@@ -1,0 +1,6 @@
+---
+app_db_name: myappdb
+app_db_user: myappuser
+# Never stored in the repo: export APP_DB_PASSWORD before running, or move this to ansible-vault.
+app_db_password: "{{ lookup('ansible.builtin.env', 'APP_DB_PASSWORD') }}"
+mysql_socket: /var/lib/mysql/mysql.sock

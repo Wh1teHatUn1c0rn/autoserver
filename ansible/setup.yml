@@ -1,0 +1,81 @@
+---
+- name: Check inputs
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Require a database password from the environment
+      ansible.builtin.assert:
+        that: app_db_password | length >= 12
+        fail_msg: "Export APP_DB_PASSWORD (12+ characters) before running the playbook."
+      run_once: true
+      delegate_to: localhost
+
+- name: Configure web server
+  hosts: web
+  become: true
+  tasks:
+    - name: Install Apache
+      ansible.builtin.dnf:
+        name: httpd
+        state: present
+
+    - name: Publish a landing page
+      ansible.builtin.copy:
+        dest: /var/www/html/index.html
+        content: "<h1>{{ inventory_hostname }} is up</h1>\n"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Start and enable Apache
+      ansible.builtin.service:
+        name: httpd
+        state: started
+        enabled: true
+
+- name: Configure database server
+  hosts: db
+  become: true
+  tasks:
+    - name: Install MariaDB and the Python driver Ansible needs
+      ansible.builtin.dnf:
+        name:
+          - mariadb105-server
+          - python3-PyMySQL
+        state: present
+
+    - name: Start and enable MariaDB
+      ansible.builtin.service:
+        name: mariadb
+        state: started
+        enabled: true
+
+    # The steps mysql_secure_installation would ask about, done idempotently.
+    - name: Remove anonymous users
+      ansible.mysql.mysql_user:
+        name: ""
+        host_all: true
+        state: absent
+        login_unix_socket: "{{ mysql_socket }}"
+
+    - name: Remove the test database
+      ansible.mysql.mysql_db:
+        name: test
+        state: absent
+        login_unix_socket: "{{ mysql_socket }}"
+
+    - name: Create the application database
+      ansible.mysql.mysql_db:
+        name: "{{ app_db_name }}"
+        state: present
+        login_unix_socket: "{{ mysql_socket }}"
+
+    - name: Create the application user, limited to its own database
+      ansible.mysql.mysql_user:
+        name: "{{ app_db_user }}"
+        host: "%"
+        password: "{{ app_db_password }}"
+        priv: "{{ app_db_name }}.*:ALL"
+        state: present
+        login_unix_socket: "{{ mysql_socket }}"
+      no_log: true

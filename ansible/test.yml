@@ -1,0 +1,37 @@
+---
+- name: Test web server
+  hosts: web
+  gather_facts: false
+  tasks:
+    - name: Landing page answers with 200
+      ansible.builtin.uri:
+        url: "http://{{ ansible_host }}/"
+        status_code: 200
+      delegate_to: localhost
+
+- name: Test database server
+  hosts: db
+  become: true
+  tasks:
+    - name: Collect service states
+      ansible.builtin.service_facts:
+
+    - name: MariaDB is running
+      ansible.builtin.assert:
+        that: ansible_facts.services['mariadb.service'].state == 'running'
+
+    - name: Application user can log in and sees its database
+      ansible.mysql.mysql_query:
+        login_host: 127.0.0.1
+        login_user: "{{ app_db_user }}"
+        login_password: "{{ app_db_password }}"
+        login_db: "{{ app_db_name }}"
+        query: SHOW DATABASES
+      register: dbs
+      no_log: true
+
+    - name: Only the application database is visible to the application user
+      ansible.builtin.assert:
+        that:
+          - dbs.query_result[0] | map(attribute='Database') | select('equalto', app_db_name) | list | length == 1
+          - "'mysql' not in (dbs.query_result[0] | map(attribute='Database') | list)"

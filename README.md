@@ -1,95 +1,80 @@
-# Automated Server Provisioning
+# autoserver
 
-### This command configures AWS CLI with a specific profile. Ensure you use the correct profile name and credentials.
+Hardened AWS server provisioning with Terraform and Ansible: a web server and a database server,
+encrypted at rest, monitored, patched and checked by AWS Config, configured end to end in two commands.
 
+## What it builds
+
+**Terraform (`terraform/`)**
+
+- **Encryption:** a customer-managed KMS key with yearly rotation.
+  - The application S3 bucket uses it (KMS, versioned, all public access blocked).
+  - Both servers' root volumes, and a separate encrypted data volume on the database server, use it too.
+  - EBS encryption is switched on by default for the whole region.
+- **Threat detection:** a GuardDuty detector.
+- **Compliance:** AWS Config with a recorder, a delivery bucket, and the managed `ENCRYPTED_VOLUMES` rule that flags any unencrypted volume.
+- **Patching:** an SSM Patch Manager baseline for Amazon Linux 2023 (security patches, critical and important, approved after 7 days). Both servers are in its patch group and carry the SSM instance role.
+- **Logs:** a CloudWatch log group with 30-day retention.
+- **Servers:** two Amazon Linux 2023 instances with IMDSv2 enforced.
+  - The web server accepts HTTP from anywhere and SSH only from your IP.
+  - The database server accepts MySQL only from the web server's security group and SSH only from your IP.
+- **Inventory:** `ansible/inventory.yml` is generated with the new servers' addresses.
+
+**Ansible (`ansible/`)**
+
+- `setup.yml`:
+  - Installs Apache on the web server.
+  - Installs MariaDB on the database server and removes the anonymous users and test database.
+  - Creates an application database and a user that can only reach that database.
+- `test.yml`:
+  - Checks that the web page answers with HTTP 200 and that MariaDB is running.
+  - Checks that the application user can log in and sees only its own database.
+
+**CI (`.github/workflows/validate.yml`)**
+
+On every push, GitHub Actions runs:
+- `terraform fmt -check` and `terraform validate`
+- a Trivy configuration scan of the Terraform code
+- Ansible syntax checks and `ansible-lint`
+
+## Requirements
+
+- Terraform 1.5 or later, Ansible core 2.16 or later, and the AWS CLI.
+- An AWS account and a CLI profile with rights to create the resources above.
+- An SSH key pair. The default is `~/.ssh/id_ed25519.pub`.
+
+## Usage
+
+```bash
+# 1. AWS credentials
 aws configure --profile myprofile
+aws sts get-caller-identity --profile myprofile
 
-### Initializes the Terraform working directory by downloading necessary modules and provider plugins.
-
+# 2. Infrastructure
+cd terraform
+cp terraform.tfvars.example terraform.tfvars    # set admin_cidr to your IP/32, region and profile
 terraform init
+terraform plan
+terraform apply
 
-### You might want to remove the -auto-approve flag for critical environments to ensure oversight before applying changes.
+# 3. Server configuration (the inventory was written by Terraform)
+cd ../ansible
+ansible-galaxy collection install -r requirements.yml
+export APP_DB_PASSWORD='use-a-long-random-password'
+ansible-playbook setup.yml
+ansible-playbook test.yml
 
-terraform apply -auto-approve -var-file=vars.tfvars
+# 4. Tear everything down when finished
+cd ../terraform && terraform destroy
+```
 
-### Installs required Ansible roles and collections listed in the requirements.yml file.
+## Notes
 
-ansible-galaxy install -r requirements.yml
+- **Running cost:** this creates billable resources (two t3.micro instances, a KMS key, GuardDuty and AWS Config). Run `terraform destroy` when you are done.
+- **Existing detector or recorder:** AWS allows one GuardDuty detector and one Config recorder per region. If your account already has them, set `enable_guardduty = false` or `enable_aws_config = false`.
+- **No stored secrets:** the database password comes from the `APP_DB_PASSWORD` environment variable, and the playbook refuses to run without one of at least 12 characters. For teams, move it into `ansible-vault`.
+- **Default VPC:** the servers live in the default VPC, so Ansible can reach them over SSH from your IP. For production, put the database in a private subnet and connect through SSM Session Manager or a bastion host.
 
-### This block configures an S3 bucket with server-side encryption enabled using AWS KMS for enhanced security.
+## License
 
-resource "aws_s3_bucket" "secure_bucket"
-
-### Defines an encrypted EBS volume using AWS KMS to secure data at rest.
-
-resource "aws_ebs_volume" "secure_volume"
-
-### Enables AWS GuardDuty to monitor for malicious activity and threats in your environment.
-
-resource "aws_guardduty_detector" "main"
-
-### Sets up an AWS Config rule to ensure all EBS volumes are encrypted, enforcing compliance.
-
-resource "aws_config_config_rule" "encrypted_volumes"
-
-### Runs Ansible linting to validate playbook syntax and best practices.
-
-ansible-lint playbook.yml
-
-### Initiates a security assessment using AWS Inspector. Replace '<template-arn>' with the appropriate ARN for your assessment template.
-
-aws inspector start-assessment-run
-
-## Usage and Prerequisites:
-
-Prerequisites:
-
-    Install Terraform (>= 1.3.0) and Ansible (>= 2.10).
-    Configure AWS CLI with appropriate credentials:
-
-    aws configure --profile myprofile
-
-Steps for usage:
-
-    Initialize Terraform:
-
-terraform init
-terraform plan -var-file=vars.tfvars
-terraform apply -auto-approve -var-file=vars.tfvars
-
-Run Ansible Playbooks: Install roles and configure servers:
-
-ansible-galaxy install -r requirements.yml
-ansible-playbook -i inventory.yml setup.yml
-
-Verify Configuration: Test server and database connectivity:
-
-    ansible-playbook -i inventory.yml test.yml
-
-Monitoring and Alerts
-
-    Use AWS CloudWatch for system metrics.
-    Enable GuardDuty for threat detection.
-    Use AWS Inspector for regular vulnerability scans:
-
-    aws inspector start-assessment-run --assessment-template-arn <template-arn>
-
-CI/CD Pipeline
-
-Automate deployment using GitHub Actions:
-
-    Run Terraform and Ansible linters.
-    Deploy infrastructure and verify compliance.
-    Integrate Slack or email notifications for build status.
-
-Additional Automation:
-
-    Secrets Management: Dynamic injection of secrets using HashiCorp Vault.
-    Log Management: Retain logs for compliance and optimize costs with CloudWatch.
-    OS Patch Management: Use AWS Systems Manager Patch Manager for automatic updates.
-
-# Next Version Updates:
-
-    Support for multi-cloud deployments.
-    Integrate service meshes (e.g., Istio) for advanced traffic management.
-    Add support for Kubernetes with EKS and Helm charts.
+MIT, see [LICENSE](LICENSE).

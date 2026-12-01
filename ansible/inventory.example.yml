@@ -1,0 +1,15 @@
+# Shape of the inventory Terraform writes to inventory.yml. Used by CI for syntax checks.
+all:
+  vars:
+    ansible_user: ec2-user
+    db_private_ip: 172.31.0.20
+    web_private_ip: 172.31.0.10
+  children:
+    web:
+      hosts:
+        web1:
+          ansible_host: 203.0.113.10
+    db:
+      hosts:
+        db1:
+          ansible_host: 203.0.113.20
