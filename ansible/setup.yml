@@ -1,14 +1,13 @@
 ---
 - name: Check inputs
-  hosts: all
+  hosts: localhost
+  connection: local
   gather_facts: false
   tasks:
     - name: Require a database password from the environment
       ansible.builtin.assert:
         that: app_db_password | length >= 12
         fail_msg: "Export APP_DB_PASSWORD (12+ characters) before running the playbook."
-      run_once: true
-      delegate_to: localhost
 
 - name: Configure web server
   hosts: web

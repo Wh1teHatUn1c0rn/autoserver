@@ -22,7 +22,7 @@ jobs:
       # Report only: the web tier is public by design (HTTP from anywhere, open egress),
       # which the scanner flags. Review the report rather than failing the build on it.
       - name: Security scan (tfsec rules via Trivy)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
           scan-ref: terraform
