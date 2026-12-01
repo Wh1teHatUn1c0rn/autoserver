@@ -81,7 +81,6 @@ cd ../terraform && terraform destroy
 - **Existing detector or recorder:** AWS allows one GuardDuty detector and one Config recorder per region. If your account already has them, set `enable_guardduty = false` or `enable_aws_config = false`.
 - **No stored secrets:** the database password comes from the `APP_DB_PASSWORD` environment variable, and the playbook refuses to run without one of at least 12 characters. For teams, move it into `ansible-vault`.
 - **Default VPC:** the servers live in the default VPC, so Ansible can reach them over SSH from your IP. For production, put the database in a private subnet and connect through SSM Session Manager or a bastion host.
-- **Checked on every push:** GitHub Actions runs `terraform fmt` and `terraform validate`, a Trivy scan of the Terraform (report only, because the web tier is public by design), and Ansible syntax checks with `ansible-lint`.
 
 ## License
 
