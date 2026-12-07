@@ -9,6 +9,12 @@
 Hardened AWS provisioning with Terraform and Ansible — a web server and a database server,
 encrypted at rest, monitored, patched and compliance-checked, stood up in two commands.
 
+## Architecture
+
+![autoserver architecture: Terraform and Ansible on your workstation and the hardened AWS resources they build](docs/architecture.drawio.svg)
+
+The SVG carries its draw.io source, so it opens for editing in [draw.io](https://app.diagrams.net).
+
 ## What it builds
 
 **Terraform** — a customer-managed KMS key (yearly rotation) encrypting the app S3 bucket and all
