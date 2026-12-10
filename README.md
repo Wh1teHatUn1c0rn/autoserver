@@ -1,37 +1,24 @@
 # autoserver
 
-[![validate](https://github.com/Wh1teHatUn1c0rn/autoserver/actions/workflows/validate.yml/badge.svg)](https://github.com/Wh1teHatUn1c0rn/autoserver/actions/workflows/validate.yml)
-[![release](https://img.shields.io/github/v/release/Wh1teHatUn1c0rn/autoserver)](https://github.com/Wh1teHatUn1c0rn/autoserver/releases/latest)
-[![terraform](https://img.shields.io/badge/Terraform-%E2%89%A5%201.5-7B42BC)](terraform/versions.tf)
-[![aws](https://img.shields.io/badge/AWS-KMS%20%7C%20GuardDuty%20%7C%20Config-FF9900)](terraform/)
-[![license](https://img.shields.io/github/license/Wh1teHatUn1c0rn/autoserver)](LICENSE)
+Terraform and Ansible that build a web server and a database server on AWS, with encryption,
+monitoring, patching and compliance checks set up from the start.
 
-Hardened AWS provisioning with Terraform and Ansible — a web server and a database server,
-encrypted at rest, monitored, patched and compliance-checked, stood up in two commands.
-
-## Architecture
-
-![autoserver architecture: Terraform and Ansible on your workstation and the hardened AWS resources they build](docs/architecture.drawio.svg)
-
-The SVG carries its draw.io source, so it opens for editing in [draw.io](https://app.diagrams.net).
+![autoserver architecture](docs/architecture.drawio.svg)
 
 ## What it builds
 
-**Terraform** — a customer-managed KMS key (yearly rotation) encrypting the app S3 bucket and all
-volumes, region-wide EBS encryption, GuardDuty, AWS Config with the `ENCRYPTED_VOLUMES` rule, an SSM
-patch baseline, a 30-day CloudWatch log group, and two Amazon Linux 2023 instances with IMDSv2
-enforced and tight security groups (SSH from your IP only). It writes the Ansible inventory for you.
-
-**Ansible** — `setup.yml` installs Apache, and MariaDB with the anonymous users and test DB removed,
-an app database and a least-privilege user; `test.yml` verifies HTTP 200, MariaDB running, and that
-the app user sees only its own database.
-
-**CI** — `terraform fmt`/`validate`, a Trivy config scan, and `ansible-lint` on every push.
+- **Terraform**: a KMS key (rotated yearly) that encrypts the S3 bucket and every disk, GuardDuty,
+  AWS Config with the encrypted-volumes rule, an SSM patch baseline, a CloudWatch log group kept for
+  30 days, and two Amazon Linux 2023 servers with IMDSv2 required and SSH open only to your IP. It
+  also writes the Ansible inventory.
+- **Ansible**: `setup.yml` installs Apache and MariaDB, removes MariaDB's anonymous users and test
+  database, and creates an app database with a user that can only use that database. `test.yml`
+  checks that the web server answers, MariaDB runs, and the app user sees only its own database.
 
 ## Requirements
 
-Terraform ≥ 1.5, Ansible core ≥ 2.16, the AWS CLI, an AWS profile with rights to create the above,
-and an SSH key pair (default `~/.ssh/id_ed25519.pub`).
+Terraform 1.5+, Ansible core 2.16+, the AWS CLI, an AWS profile allowed to create the resources
+above, and an SSH key pair (default `~/.ssh/id_ed25519.pub`).
 
 ## Usage
 
@@ -47,13 +34,13 @@ ansible-galaxy collection install -r requirements.yml
 export APP_DB_PASSWORD='use-a-long-random-password'
 ansible-playbook setup.yml && ansible-playbook test.yml
 
-cd ../terraform && terraform destroy            # tear it all down when finished
+cd ../terraform && terraform destroy            # remove everything when you're done
 ```
 
-**Notes:** this creates billable resources (two t3.micro, KMS, GuardDuty, Config) — `destroy` when
-done. AWS allows one GuardDuty detector and one Config recorder per region; set
-`enable_guardduty = false` / `enable_aws_config = false` if yours exist. The DB password comes from
-`APP_DB_PASSWORD` (≥ 12 chars, never stored); the servers use the default VPC for SSH reachability.
+This creates resources that cost money (two t3.micro servers, KMS, GuardDuty, Config), so destroy
+them when you're done. AWS allows one GuardDuty detector and one Config recorder per region: if you
+already have them, set `enable_guardduty = false` and `enable_aws_config = false`. The database
+password comes from `APP_DB_PASSWORD` (at least 12 characters) and is never stored.
 
 ## License
 
